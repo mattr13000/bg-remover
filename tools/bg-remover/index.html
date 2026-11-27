@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Background remover</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%236c8cff'/%3E%3Ccircle cx='8' cy='8' r='4' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="back" href="/_hub/" hidden data-i18n-title="nav.back" data-i18n-aria="nav.back">←</a>
+    <h1 data-i18n="app.title">Background remover</h1>
+    <div class="segmented" role="group" data-i18n-aria="mode.label">
+      <button type="button" data-mode="ai" aria-pressed="true" data-i18n="mode.ai">AI</button>
+      <button type="button" data-mode="color" aria-pressed="false" data-i18n="mode.color">Flat color</button>
+    </div>
+    <div class="lang" role="group" data-i18n-aria="lang.label">
+      <button type="button" data-lang="en" aria-pressed="true" title="English" aria-label="English">
+        <svg viewBox="0 0 60 30" aria-hidden="true"><clipPath id="uk-s"><path d="M0,0v30h60V0z"/></clipPath><clipPath id="uk-t"><path d="M30,15h30v15zv15H0zH0V0zV0h30z"/></clipPath><g clip-path="url(#uk-s)"><path d="M0,0v30h60V0z" fill="#012169"/><path d="M0,0L60,30M60,0L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0L60,30M60,0L0,30" clip-path="url(#uk-t)" stroke="#C8102E" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#C8102E" stroke-width="6"/></g></svg>
+      </button>
+      <button type="button" data-lang="fr" aria-pressed="false" title="Français" aria-label="Français">
+        <svg viewBox="0 0 3 2" aria-hidden="true"><rect width="1" height="2" fill="#002654"/><rect x="1" width="1" height="2" fill="#fff"/><rect x="2" width="1" height="2" fill="#CE1126"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="stage">
+      <div id="drop" class="dropzone">
+        <svg class="drop-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <p class="big" data-i18n="drop.title">Drop an image here</p>
+        <p data-i18n-html="drop.paste">or paste it with <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>V</kbd></p>
+        <button type="button" id="browse" class="btn primary" data-i18n="drop.browse">Browse…</button>
+        <p class="muted small" data-i18n="drop.note">PNG, JPEG, WebP, GIF, AVIF… Nothing is uploaded.</p>
+      </div>
+
+      <div id="viewer" class="viewer" hidden>
+        <div id="compare" class="compare">
+          <canvas id="result"></canvas>
+          <canvas id="original"></canvas>
+          <div id="divider" class="divider" role="slider" tabindex="0" data-i18n-aria="compare.label" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><span class="knob"></span></div>
+          <span class="tag tag-left" data-i18n="compare.before">Before</span>
+          <span class="tag tag-right" data-i18n="compare.after">After</span>
+          <div id="brushCursor" class="brush-cursor" hidden></div>
+        </div>
+        <div id="busy" class="busy" hidden>
+          <div class="spinner"></div>
+          <p id="busyText"></p>
+          <progress id="busyProgress" max="1" hidden></progress>
+        </div>
+      </div>
+
+      <div class="drag-overlay"><p data-i18n="drop.overlay">Drop to load the image</p></div>
+    </section>
+
+    <aside class="panel">
+      <section class="panel-section" data-for="ai">
+        <h2 data-i18n="ai.title">AI mode</h2>
+        <p class="muted" data-i18n="ai.desc">Finds the subject on its own: people, objects, animals.</p>
+        <p id="aiStatus" class="status muted small"></p>
+        <details>
+          <summary data-i18n="ai.advanced">Advanced</summary>
+          <label class="field"><span data-i18n="ai.engine">Engine</span>
+            <select id="device">
+              <option value="auto" data-i18n="ai.engine.auto">Auto</option>
+              <option value="webgpu" data-i18n="ai.engine.webgpu">WebGPU (fast)</option>
+              <option value="wasm" data-i18n="ai.engine.wasm">WASM (works everywhere)</option>
+            </select>
+          </label>
+        </details>
+      </section>
+
+      <section class="panel-section" data-for="color" hidden>
+        <h2 data-i18n="color.title">Flat color</h2>
+        <p class="muted" data-i18n-html="color.desc">Click the color to remove. <kbd>Shift</kbd>+click to add another one.</p>
+        <ul id="seeds" class="seeds"></ul>
+        <label class="range">
+          <span><span data-i18n="color.tolerance">Tolerance</span> <output id="tolOut">12</output></span>
+          <input type="range" id="tolerance" min="0" max="100" value="12">
+        </label>
+        <label class="range">
+          <span><span data-i18n="color.softness">Softness</span> <output id="softOut">6</output></span>
+          <input type="range" id="softness" min="0" max="40" value="6">
+        </label>
+        <label class="check"><input type="checkbox" id="contiguous" checked> <span data-i18n="color.contiguous">Contiguous area only</span></label>
+      </section>
+
+      <section class="panel-section">
+        <h2 data-i18n="touch.title">Touch-up</h2>
+        <label class="check" data-i18n-title="touch.fillHoles.tip">
+          <input type="checkbox" id="fillHoles"> <span data-i18n="touch.fillHoles">Fill holes</span>
+        </label>
+        <label class="range" data-i18n-title="touch.choke.tip">
+          <span><span data-i18n="touch.choke">Trim edges</span> <output id="chokeOut">0 px</output></span>
+          <input type="range" id="choke" min="0" max="5" value="0">
+        </label>
+        <div class="tools" role="group" data-i18n-aria="touch.brush">
+          <button type="button" class="btn" data-tool="keep" aria-pressed="false" data-i18n="touch.restore">✚ Restore</button>
+          <button type="button" class="btn" data-tool="erase" aria-pressed="false" data-i18n="touch.erase">— Erase</button>
+        </div>
+        <label class="range">
+          <span><span data-i18n="touch.size">Brush size</span> <output id="brushOut">40</output></span>
+          <input type="range" id="brushSize" min="4" max="200" value="40">
+        </label>
+        <div class="actions">
+          <button type="button" id="undo" class="btn" disabled title="Ctrl/⌘+Z" data-i18n="touch.undo">Undo</button>
+          <button type="button" id="clearEdits" class="btn" disabled data-i18n="touch.clear">Clear all</button>
+        </div>
+        <p class="muted small" data-i18n-html="touch.hint">While touching up, removed areas stay visible as a ghost. <kbd>[</kbd> <kbd>]</kbd> size.</p>
+      </section>
+
+      <section class="panel-section">
+        <h2 data-i18n="out.title">Output</h2>
+        <label class="check"><input type="checkbox" id="trim"> <span data-i18n="out.trim">Crop to subject</span></label>
+        <label class="check"><input type="checkbox" id="useBg"> <span data-i18n="out.bg">Background color</span> <input type="color" id="bgColor" value="#ffffff"></label>
+        <div class="actions">
+          <button type="button" id="download" class="btn primary" disabled data-i18n="out.download">Download</button>
+          <button type="button" id="copy" class="btn" disabled data-i18n="out.copy">Copy</button>
+        </div>
+        <button type="button" id="reset" class="btn ghost" disabled data-i18n="out.reset">New image</button>
+        <p id="info" class="muted small"></p>
+        <p class="muted small shortcuts" data-i18n-html="out.shortcuts"><kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>C</kbd> copy · <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>S</kbd> download</p>
+      </section>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script>
+    // ES modules don't load from file:// — show a hint instead of a dead page.
+    if (location.protocol === 'file:') {
+      var fr = /^fr/i.test((function () { try { return localStorage.getItem('bg-remover:lang'); } catch (e) { return ''; } })() || navigator.language || '');
+      document.getElementById('drop').innerHTML = fr
+        ? '<p class="big">Ouvre ce tool via le serveur local</p><p>Double-clic sur <code>start.bat</code> (Windows) ou lance <code>./start.sh</code> (macOS / Linux).</p>'
+        : '<p class="big">Open this tool through the local server</p><p>Double-click <code>start.bat</code> (Windows) or run <code>./start.sh</code> (macOS / Linux).</p>';
+    }
+  </script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

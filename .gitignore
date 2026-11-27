@@ -1,0 +1,14 @@
+.venv/
+data/
+__pycache__/
+node_modules/
+*.log
+
+# Local AI model files (see tools/bg-remover/download_model.py)
+tools/bg-remover/models/**/*.onnx
+*.part
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
