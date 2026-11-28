@@ -14,7 +14,7 @@ Runs 100% locally on Windows, macOS and Linux, and your images never leave your 
    - Windows: double-click `start.bat`.
    - macOS / Linux: open a terminal in the folder and run `./start.sh`.
 
-   Your browser opens the tool. Keep the small window open while you use it, and close it to stop.
+   Your browser opens the tool. Keep the small window open while you use it, and close it to stop. If the tool is already running, `start.bat` / `start.sh` just opens it again.
 4. **Remove a background**:
    1. Paste an image (`Ctrl`/`⌘`+`V`), drag & drop it, or click **Browse…**.
    2. Pick a mode at the top:
@@ -39,7 +39,8 @@ Runs 100% locally on Windows, macOS and Linux, and your images never leave your 
 - **First AI use**: the AI model (~44 MB) is downloaded once, so you need internet that one time. After that, everything works offline.
 - **AI struggling on a drawing or a logo?** Switch to **Flat color**. It's often cleaner on cartoons.
 - **Language**: the flag at the top right switches between English and French, and your choice is remembered.
-- **Updating**: download the ZIP again and replace the folder, or run `git pull` if you cloned it.
+- **Updating**: a banner tells you when a new version is out (checked once a day). Download the ZIP again and replace the folder, or run `git pull` if you cloned it, then start the tool again: the new copy replaces the old one by itself.
+- **Banner "The local server has stopped"**: the small window was closed. The image on screen is still there, but start the tool again before loading a new one.
 
 ## Disclaimer
 
@@ -85,10 +86,21 @@ cd bg-remover
 `start.bat` / `start.sh` call `serve.py`, which takes these options:
 
 ```
-python serve.py [port] [--no-open]
-  port        default 8123
-  --no-open   don't open the browser
+python serve.py [port] [--port N] [--no-browser] [--replace]
+  port, --port N   default 8123
+  --no-browser     don't open the browser (--no-open also works)
+  --replace        replace an older bg-remover on this port even if a page has an unsaved image
 ```
+
+If the port is already taken:
+
+- by a bg-remover with the same code: it just opens the page and exits;
+- by an older bg-remover: it asks it to stop and takes its place. If a page of the old one has an unsaved image, it asks first in the console, or refuses when there is no console (use `--replace` to force it);
+- by a bg-remover from before this mechanism, or another program: it says so and exits.
+
+The server never stops by itself: the tool is static, so a page can stay open as long as you like.
+
+Tests: `python -m unittest discover tests`.
 
 ### Fully offline AI model
 
@@ -127,14 +139,25 @@ const detach = attachImageInput({
 });
 ```
 
+**Local server API** (`localserver.py`, shared with the other local tools; only when served by `serve.py`):
+
+| Endpoint | |
+|---|---|
+| `GET /api/health` | `{app, version, kit, started, pid, port, code_changed, busy, update}` |
+| `GET /api/events` | EventSource pushing `health` events (used by the page for the banners) |
+| `POST /api/busy` `{"busy": bool}` | a page reports an unsaved image (result neither downloaded nor copied) |
+| `POST /api/shutdown`, `POST /api/restart` | stop, or restart with the code on disk |
+
+POST requests must be `application/json`. When the tool is served by something else (a hub, any static server), `/api/health` is missing and the page shows no server banner.
+
 **Theming.** All colors are CSS variables at the top of `style.css` (`--bg`, `--panel`, `--accent`…).
 
 ## Security
 
 - **Network exposure**: `serve.py` only listens on `127.0.0.1`.
-- **Request checks**: it rejects requests whose `Host` isn't `localhost` / `127.0.0.1` / `[::1]` on its port (DNS-rebinding protection), and any foreign `Origin`.
+- **Request checks**: it rejects requests whose `Host` isn't `localhost` / `127.0.0.1` / `[::1]` on its port (DNS-rebinding protection), and any foreign `Origin`. The `POST /api/…` endpoints only accept `application/json`, so another site can't call them without a CORS preflight, which is refused.
 - **Files served**: dotfiles (`.git`, `.env`…) are never served, path traversal is blocked, and responses carry `X-Content-Type-Options: nosniff`.
-- **What leaves your machine**: images are processed entirely in the browser and never sent anywhere. The only outbound request is the one-time model download from `huggingface.co`, which doesn't happen at all if the model is in `models/`.
+- **What leaves your machine**: images are processed entirely in the browser and never sent anywhere. The only outbound requests are the one-time model download from `huggingface.co`, which doesn't happen at all if the model is in `models/`, and a daily update check: `git ls-remote` on the repo's `origin` if you cloned it (never asks for credentials), or one call to the GitHub API (`api.github.com/repos/mattr13000/bg-remover/commits/HEAD`) if you downloaded the ZIP. Its result is cached in `data/update_check.json`, and nothing is shown when offline.
 - **Third-party code**: no CDN, no external fonts. transformers.js and the ONNX Runtime WASM binaries are vendored.
 
 ## Project layout
@@ -143,12 +166,16 @@ const detach = attachImageInput({
 bg-remover/
 ├── start.bat / start.sh    # one-click launch (calls serve.py)
 ├── serve.py                # local static server: 127.0.0.1, Host/Origin checks, correct MIME types
+├── localserver.py          # shared with the other local tools: /api/health, port takeover, update check
+├── tests/                  # unit tests of localserver.py
+├── data/                   # update-check cache (git-ignored)
 ├── docs/screenshot.png
 ├── shared/
 │   └── image-input.js      # paste / drop / browse → ImageBitmap (reusable)
 └── tools/bg-remover/
     ├── index.html
     ├── app.js              # UI, render pipeline, export
+    ├── server-link.js      # server version, banners, unsaved-image signal
     ├── i18n.js             # EN/FR strings, language detection
     ├── worker.js           # AI inference (transformers.js + ONNX Runtime Web)
     ├── color-key.js        # flat-color removal (flood fill / global)
