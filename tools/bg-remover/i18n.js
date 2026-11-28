@@ -42,6 +42,8 @@ const STRINGS = {
     'color.remove': 'Remove',
 
     'touch.title': 'Touch-up',
+    'touch.removeIsolated': 'Remove enclosed background',
+    'touch.removeIsolated.tip': 'Also removes background-colored pockets the subject surrounds (e.g. under an arm, between the legs). Colors that are only close, like yellow shoes, are kept',
     'touch.fillHoles': 'Fill holes',
     'touch.fillHoles.tip': 'Brings back removed areas that the subject fully surrounds (e.g. yellow shoes on a yellow background)',
     'touch.choke': 'Trim edges',
@@ -126,6 +128,8 @@ const STRINGS = {
     'color.remove': 'Retirer',
 
     'touch.title': 'Retouche',
+    'touch.removeIsolated': 'Retirer le fond enfermé',
+    'touch.removeIsolated.tip': 'Supprime aussi les poches de la couleur du fond entourées par le sujet (ex. sous un bras, entre les jambes). Les couleurs seulement proches, comme des pieds jaunes, sont gardées',
     'touch.fillHoles': 'Boucher les trous',
     'touch.fillHoles.tip': 'Remet les zones détourées entièrement entourées par le sujet (ex. des pieds jaunes sur fond jaune)',
     'touch.choke': 'Rogner les bords',

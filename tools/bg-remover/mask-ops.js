@@ -85,3 +85,86 @@ export function erodeAlpha(alpha, width, height, radius) {
   }
   return alpha;
 }
+
+/**
+ * Removes isolated background areas: pockets of the background color that the
+ * main removal couldn't reach (e.g. the gap under an arm or between the legs).
+ * A pocket is removed only if its AVERAGE color is very close to a seed color, so
+ * areas that are merely similar (e.g. yellow shoes on a yellow background) stay.
+ * Its anti-aliased rim is faded with the same tolerance/softness ramp as color keying.
+ * @param {Uint8ClampedArray} alpha  modified in place
+ * @param {Uint8ClampedArray} rgba   source pixels
+ * @param {{r:number,g:number,b:number}[]} seeds  background colors
+ * @param {{tolerance:number, softness:number, strict?:number, minArea?:number}} opts
+ *        tolerance/softness in % (0-100); strict = max average distance, as a fraction of the tolerance
+ */
+export function removeIsolatedBg(alpha, width, height, rgba, seeds, { tolerance = 12, softness = 6, strict = 0.4, minArea = 16 } = {}) {
+  if (!seeds.length) return alpha;
+  const MAX_DIST = Math.sqrt(3 * 255 * 255);
+  const t = (tolerance / 100) * MAX_DIST;
+  const s = (softness / 100) * MAX_DIST;
+  const maxMean = t * strict;
+  const n = width * height;
+
+  // distance of each pixel to its closest seed color
+  const dist = new Float32Array(n);
+  for (let p = 0, i = 0; p < n; p++, i += 4) {
+    let best = Infinity;
+    for (const { r, g, b } of seeds) {
+      const dr = rgba[i] - r, dg = rgba[i + 1] - g, db = rgba[i + 2] - b;
+      const d2 = dr * dr + dg * dg + db * db;
+      if (d2 < best) best = d2;
+    }
+    dist[p] = Math.sqrt(best);
+  }
+  // 4-connected neighbor k of pixel p (column x), or -1 outside the image
+  const neighbor = (p, x, k) =>
+    k === 0 ? (x > 0 ? p - 1 : -1)
+    : k === 1 ? (x < width - 1 ? p + 1 : -1)
+    : k === 2 ? (p >= width ? p - width : -1)
+    : (p < n - width ? p + width : -1);
+  const ramp = (d) => (d <= t ? 0 : d >= t + s ? 255 : ((d - t) / s) * 255);
+
+  const mark = new Int32Array(n); // component id of each pixel (0 = none)
+  const rim = new Int32Array(n);  // last component whose soft rim reached this pixel
+  const comp = new Int32Array(n);
+  const stack = new Int32Array(n);
+  let id = 0;
+
+  for (let start = 0; start < n; start++) {
+    if (mark[start] || alpha[start] === 0 || dist[start] > t) continue;
+    id++;
+    // 1. collect the connected area of background-colored, still visible pixels
+    let size = 0, sum = 0, top = 0;
+    mark[start] = id; stack[top++] = start;
+    while (top > 0) {
+      const p = stack[--top];
+      comp[size++] = p; sum += dist[p];
+      const x = p % width;
+      for (let k = 0; k < 4; k++) {
+        const q = neighbor(p, x, k);
+        if (q < 0 || mark[q] || alpha[q] === 0 || dist[q] > t) continue;
+        mark[q] = id; stack[top++] = q;
+      }
+    }
+    if (size < minArea || sum / size > maxMean) continue;
+
+    // 2. clear it, then fade the soft rim around it (pixels within tolerance + softness)
+    top = 0;
+    for (let j = 0; j < size; j++) { const p = comp[j]; alpha[p] = 0; stack[top++] = p; }
+    while (top > 0) {
+      const p = stack[--top];
+      const x = p % width;
+      for (let k = 0; k < 4; k++) {
+        const q = neighbor(p, x, k);
+        if (q < 0 || mark[q] === id || rim[q] === id || alpha[q] === 0) continue;
+        const a = ramp(dist[q]);
+        if (a >= 255) continue; // reached the subject's outline
+        rim[q] = id;
+        if (a < alpha[q]) alpha[q] = a;
+        stack[top++] = q;
+      }
+    }
+  }
+  return alpha;
+}
