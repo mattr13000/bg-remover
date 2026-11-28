@@ -1,6 +1,6 @@
 import { attachImageInput } from '../../shared/image-input.js';
 import { colorKeyMask, autoSeed } from './color-key.js';
-import { fillHoles, stampBrush, erodeAlpha } from './mask-ops.js';
+import { fillHoles, removeIsolatedBg, stampBrush, erodeAlpha } from './mask-ops.js';
 import { t, setLang, detectLang } from './i18n.js';
 
 // ---------- Settings ----------
@@ -21,7 +21,7 @@ const el = {
   seeds: $('#seeds'), tolerance: $('#tolerance'), softness: $('#softness'), contiguous: $('#contiguous'),
   tolOut: $('#tolOut'), softOut: $('#softOut'),
   trim: $('#trim'), useBg: $('#useBg'), bgColor: $('#bgColor'),
-  fillHoles: $('#fillHoles'), choke: $('#choke'), chokeOut: $('#chokeOut'), toolButtons: document.querySelectorAll('[data-tool]'),
+  fillHoles: $('#fillHoles'), removeIsolated: $('#removeIsolated'), choke: $('#choke'), chokeOut: $('#chokeOut'), toolButtons: document.querySelectorAll('[data-tool]'),
   brushSize: $('#brushSize'), brushOut: $('#brushOut'), undo: $('#undo'), clearEdits: $('#clearEdits'),
   brushCursor: $('#brushCursor'), back: document.querySelector('.back'), langButtons: document.querySelectorAll('[data-lang]'),
   download: $('#download'), copy: $('#copy'), reset: $('#reset'), info: $('#info'), toast: $('#toast'),
@@ -128,13 +128,30 @@ function renderColor() {
   finish();
 }
 
-/** Applies touch-ups (holes, edge trim, brush) to the base alpha and draws the result. */
+// Cache of the region-level touch-ups (fill holes + enclosed background), which are slow on big
+// images: brush strokes and edge trimming re-run applyPost without changing their inputs.
+let regionCache = null;
+
+/** Applies touch-ups (holes, enclosed background, edge trim, brush) to the base alpha and draws the result. */
 function applyPost() {
   if (!state.base || state.base.mode !== state.mode) return;
   const { width, height, pixels } = state.image;
   const src = pixels.data;
-  const alpha = state.base.alpha.slice();
-  if (el.fillHoles.checked) fillHoles(alpha, width, height, src);
+  const key = [el.fillHoles.checked, el.removeIsolated.checked, el.tolerance.value, el.softness.value,
+    ...state.seeds.map((s) => `${s.r},${s.g},${s.b}`)].join('|');
+  let alpha;
+  if (regionCache && regionCache.base === state.base && regionCache.key === key) {
+    alpha = regionCache.alpha.slice();
+  } else {
+    alpha = state.base.alpha.slice();
+    if (el.fillHoles.checked) fillHoles(alpha, width, height, src);
+    // after fillHoles: pockets of pure background color go even if fillHoles brought them back
+    if (el.removeIsolated.checked) {
+      removeIsolatedBg(alpha, width, height, src, state.seeds,
+        { tolerance: +el.tolerance.value, softness: +el.softness.value });
+    }
+    regionCache = { base: state.base, key, alpha: alpha.slice() };
+  }
   erodeAlpha(alpha, width, height, +el.choke.value);
   const edits = state.edits;
   if (state.editsDirty) {
@@ -401,6 +418,12 @@ let tool = 'none';
 el.fillHoles.checked = store.get('fillHoles', '0') === '1';
 el.fillHoles.addEventListener('change', () => {
   store.set('fillHoles', el.fillHoles.checked ? '1' : '0');
+  applyPost();
+});
+
+el.removeIsolated.checked = store.get('removeIsolated', '1') === '1';
+el.removeIsolated.addEventListener('change', () => {
+  store.set('removeIsolated', el.removeIsolated.checked ? '1' : '0');
   applyPost();
 });
 
