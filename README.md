@@ -112,7 +112,7 @@ The worker always checks `tools/bg-remover/models/` before going online. Model f
 
 ## Embedding / API
 
-**Run it inside another site or a hub.** Serve the repo folder from any static server that returns real `404`s for missing files. Don't use SPA fallback mode (e.g. `serve -s`): the worker probes `models/` first and expects a 404 when the model isn't there. A back link to `/_hub/` appears automatically when the tool isn't served from the root.
+**Run it inside another site or a hub.** Serve the repo folder from any static server that returns real `404`s for missing files. Don't use SPA fallback mode (e.g. `serve -s`): the worker probes `models/` first and expects a 404 when the model isn't there.
 
 **Reuse the image input.** `shared/image-input.js` doesn't depend on the tool. Errors come with a stable code so the host app can translate them.
 

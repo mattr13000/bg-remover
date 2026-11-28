@@ -6,7 +6,6 @@ const STRINGS = {
   en: {
     'doc.title': 'Background remover — transparent PNG in your browser',
     'app.title': 'Background remover',
-    'nav.back': 'Back to the hub',
     'lang.label': 'Language',
     'mode.label': 'Mode',
     'mode.ai': 'AI',
@@ -94,7 +93,6 @@ const STRINGS = {
   fr: {
     'doc.title': 'Détourage — PNG transparent dans ton navigateur',
     'app.title': 'Détourage',
-    'nav.back': 'Retour au hub',
     'lang.label': 'Langue',
     'mode.label': 'Mode',
     'mode.ai': 'IA',

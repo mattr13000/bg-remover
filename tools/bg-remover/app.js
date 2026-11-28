@@ -23,7 +23,7 @@ const el = {
   trim: $('#trim'), useBg: $('#useBg'), bgColor: $('#bgColor'),
   fillHoles: $('#fillHoles'), removeIsolated: $('#removeIsolated'), defringe: $('#defringe'), defringeOut: $('#defringeOut'), choke: $('#choke'), chokeOut: $('#chokeOut'), toolButtons: document.querySelectorAll('[data-tool]'),
   brushSize: $('#brushSize'), brushOut: $('#brushOut'), undo: $('#undo'), clearEdits: $('#clearEdits'),
-  brushCursor: $('#brushCursor'), back: document.querySelector('.back'), langButtons: document.querySelectorAll('[data-lang]'),
+  brushCursor: $('#brushCursor'), langButtons: document.querySelectorAll('[data-lang]'),
   download: $('#download'), copy: $('#copy'), reset: $('#reset'), info: $('#info'), toast: $('#toast'),
 };
 const resultCtx = el.result.getContext('2d', { willReadFrequently: true });
@@ -672,9 +672,6 @@ document.addEventListener('langchange', () => {
   if (state.busy) el.busyText.textContent = t(state.busy.key, state.busy.vars);
   if (state.image) renderSeeds();
 });
-
-// Back link only when the tool runs inside the hub (served from a parent folder, e.g. /bg-remover/tools/bg-remover/)
-el.back.hidden = location.pathname.startsWith('/tools/bg-remover/');
 
 // ---------- Startup ----------
 setLang(detectLang(), { persist: false });

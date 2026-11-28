@@ -47,15 +47,6 @@ kbd {
   background: var(--panel);
 }
 .topbar h1 { font-size: 16px; margin: 0; font-weight: 600; }
-.back {
-  color: var(--muted);
-  text-decoration: none;
-  font-size: 18px;
-  width: 28px; height: 28px;
-  display: grid; place-items: center;
-  border-radius: 8px;
-}
-.back:hover { background: var(--panel-2); color: var(--text); }
 .segmented {
   margin-left: auto;
   display: inline-flex;
