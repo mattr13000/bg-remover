@@ -1,6 +1,6 @@
 import { attachImageInput } from '../../shared/image-input.js';
 import { colorKeyMask, autoSeed } from './color-key.js';
-import { fillHoles, removeIsolatedBg, stampBrush, erodeAlpha } from './mask-ops.js';
+import { fillHoles, removeIsolatedBg, defringe, stampBrush, erodeAlpha } from './mask-ops.js';
 import { t, setLang, detectLang } from './i18n.js';
 
 // ---------- Settings ----------
@@ -21,7 +21,7 @@ const el = {
   seeds: $('#seeds'), tolerance: $('#tolerance'), softness: $('#softness'), contiguous: $('#contiguous'),
   tolOut: $('#tolOut'), softOut: $('#softOut'),
   trim: $('#trim'), useBg: $('#useBg'), bgColor: $('#bgColor'),
-  fillHoles: $('#fillHoles'), removeIsolated: $('#removeIsolated'), choke: $('#choke'), chokeOut: $('#chokeOut'), toolButtons: document.querySelectorAll('[data-tool]'),
+  fillHoles: $('#fillHoles'), removeIsolated: $('#removeIsolated'), defringe: $('#defringe'), defringeOut: $('#defringeOut'), choke: $('#choke'), chokeOut: $('#chokeOut'), toolButtons: document.querySelectorAll('[data-tool]'),
   brushSize: $('#brushSize'), brushOut: $('#brushOut'), undo: $('#undo'), clearEdits: $('#clearEdits'),
   brushCursor: $('#brushCursor'), back: document.querySelector('.back'), langButtons: document.querySelectorAll('[data-lang]'),
   download: $('#download'), copy: $('#copy'), reset: $('#reset'), info: $('#info'), toast: $('#toast'),
@@ -128,20 +128,21 @@ function renderColor() {
   finish();
 }
 
-// Cache of the region-level touch-ups (fill holes + enclosed background), which are slow on big
-// images: brush strokes and edge trimming re-run applyPost without changing their inputs.
+// Cache of the slow touch-ups (fill holes, enclosed background, edge fringe) on big images:
+// brush strokes and edge trimming re-run applyPost without changing their inputs.
 let regionCache = null;
 
-/** Applies touch-ups (holes, enclosed background, edge trim, brush) to the base alpha and draws the result. */
+/** Applies touch-ups (holes, enclosed background, fringe, edge trim, brush) to the base alpha and draws the result. */
 function applyPost() {
   if (!state.base || state.base.mode !== state.mode) return;
   const { width, height, pixels } = state.image;
   const src = pixels.data;
-  const key = [el.fillHoles.checked, el.removeIsolated.checked, el.tolerance.value, el.softness.value,
+  const key = [el.fillHoles.checked, el.removeIsolated.checked, el.defringe.value, el.tolerance.value, el.softness.value,
     ...state.seeds.map((s) => `${s.r},${s.g},${s.b}`)].join('|');
-  let alpha;
+  let alpha, rgb;
   if (regionCache && regionCache.base === state.base && regionCache.key === key) {
     alpha = regionCache.alpha.slice();
+    rgb = regionCache.rgb;
   } else {
     alpha = state.base.alpha.slice();
     if (el.fillHoles.checked) fillHoles(alpha, width, height, src);
@@ -150,7 +151,9 @@ function applyPost() {
       removeIsolatedBg(alpha, width, height, src, state.seeds,
         { tolerance: +el.tolerance.value, softness: +el.softness.value });
     }
-    regionCache = { base: state.base, key, alpha: alpha.slice() };
+    rgb = new Uint8ClampedArray(src);
+    defringe(alpha, width, height, src, rgb, +el.defringe.value);
+    regionCache = { base: state.base, key, alpha: alpha.slice(), rgb };
   }
   erodeAlpha(alpha, width, height, +el.choke.value);
   const edits = state.edits;
@@ -160,9 +163,12 @@ function applyPost() {
       else if (edits[p] === 2) alpha[p] = 0;
     }
   }
-  const out = new ImageData(new Uint8ClampedArray(src), width, height);
+  const out = new ImageData(new Uint8ClampedArray(rgb), width, height);
   const d = out.data;
-  for (let p = 0, i = 3; p < alpha.length; p++, i += 4) d[i] = alpha[p];
+  for (let p = 0, i = 3; p < alpha.length; p++, i += 4) {
+    d[i] = alpha[p];
+    if (state.editsDirty && edits[p] === 1) { d[i - 3] = src[i - 3]; d[i - 2] = src[i - 2]; d[i - 1] = src[i - 1]; } // restored = original color
+  }
   resultCtx.putImageData(out, 0, 0);
 }
 
@@ -425,6 +431,14 @@ el.removeIsolated.checked = store.get('removeIsolated', '1') === '1';
 el.removeIsolated.addEventListener('change', () => {
   store.set('removeIsolated', el.removeIsolated.checked ? '1' : '0');
   applyPost();
+});
+
+el.defringe.value = store.get('defringe', '2');
+el.defringeOut.textContent = el.defringe.value + ' px';
+el.defringe.addEventListener('input', () => {
+  el.defringeOut.textContent = el.defringe.value + ' px';
+  store.set('defringe', el.defringe.value);
+  schedulePost();
 });
 
 el.choke.value = store.get('choke', '0');

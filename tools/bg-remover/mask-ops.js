@@ -168,3 +168,85 @@ export function removeIsolatedBg(alpha, width, height, rgba, seeds, { tolerance 
   }
   return alpha;
 }
+
+/**
+ * Removes the background-colored fringe (halo) on the subject's outline.
+ * Edge pixels are a mix of the subject and the background: each one is "unmixed"
+ * against the nearest removed pixel (background color) and the most subject-like
+ * pixel slightly deeper inside, which gives its real coverage. Its alpha is lowered
+ * to that coverage and the background's share is taken out of its color.
+ * @param {Uint8ClampedArray} alpha  modified in place
+ * @param {Uint8ClampedArray} src    original RGBA pixels (read only)
+ * @param {Uint8ClampedArray} out    RGBA output, its RGB is modified in place
+ * @param {number} radius  width of the edge band to clean, in px
+ */
+export function defringe(alpha, width, height, src, out, radius = 2) {
+  const R = Math.round(radius);
+  if (R <= 0) return alpha;
+  const n = width * height;
+  const CLEAR = 8;            // alpha below this counts as removed
+  const MIN_CONTRAST = 40;    // skip when subject and background colors are too close to unmix
+  const depth = new Uint8Array(n).fill(255); // 4-connected distance to the nearest removed pixel
+  const bgSrc = new Int32Array(n).fill(-1);  // that nearest removed pixel
+  const queue = new Int32Array(n);
+  let head = 0, tail = 0;
+  for (let p = 0; p < n; p++) {
+    if (alpha[p] < CLEAR) { depth[p] = 0; bgSrc[p] = p; queue[tail++] = p; }
+  }
+  if (tail === 0 || tail === n) return alpha;
+  const maxDepth = R + 2;
+  const visit = (q, p, d) => {
+    if (depth[q] <= d) return;
+    depth[q] = d; bgSrc[q] = bgSrc[p]; queue[tail++] = q;
+  };
+  while (head < tail) {
+    const p = queue[head++];
+    const d = depth[p] + 1;
+    if (d > maxDepth) continue;
+    const x = p % width;
+    if (x > 0) visit(p - 1, p, d);
+    if (x < width - 1) visit(p + 1, p, d);
+    if (p >= width) visit(p - width, p, d);
+    if (p < n - width) visit(p + width, p, d);
+  }
+
+  const fixes = [];
+  for (let p = 0; p < n; p++) {
+    const dp = depth[p];
+    if (dp === 0 || dp > R) continue;
+    const i = p * 4, b = bgSrc[p] * 4;
+    const Br = src[b], Bg = src[b + 1], Bb = src[b + 2];
+    // subject color: among deeper pixels nearby, the one least like the background
+    const x = p % width, y = (p / width) | 0;
+    let best = -1, bestD = -1;
+    for (let yy = Math.max(0, y - R); yy <= Math.min(height - 1, y + R); yy++) {
+      for (let xx = Math.max(0, x - R); xx <= Math.min(width - 1, x + R); xx++) {
+        const q = yy * width + xx;
+        if (depth[q] <= dp || alpha[q] < 250) continue;
+        const j = q * 4;
+        const dr = src[j] - Br, dg = src[j + 1] - Bg, db = src[j + 2] - Bb;
+        const dd = dr * dr + dg * dg + db * db;
+        if (dd > bestD) { bestD = dd; best = j; }
+      }
+    }
+    if (best < 0 || bestD < MIN_CONTRAST * MIN_CONTRAST) continue;
+    // coverage = projection of (C - B) on (F - B)
+    const vr = src[best] - Br, vg = src[best + 1] - Bg, vb = src[best + 2] - Bb;
+    const cr = src[i] - Br, cg = src[i + 1] - Bg, cb = src[i + 2] - Bb;
+    const a = Math.min(1, Math.max(0, (cr * vr + cg * vg + cb * vb) / bestD));
+    fixes.push(p, a, best);
+  }
+
+  // applied afterwards so every pixel was measured on the untouched mask
+  for (let k = 0; k < fixes.length; k += 3) {
+    const p = fixes[k], a = fixes[k + 1], f = fixes[k + 2];
+    const i = p * 4, b = bgSrc[p] * 4;
+    const na = Math.round(a * 255);
+    if (na < alpha[p]) alpha[p] = na;
+    if (a > 0.99) continue;
+    // take the background's share out of the color: C = a·F + (1 − a)·B  →  F = (C − (1 − a)·B) / a
+    if (a < 0.15) { out[i] = src[f]; out[i + 1] = src[f + 1]; out[i + 2] = src[f + 2]; continue; }
+    for (let c = 0; c < 3; c++) out[i + c] = (src[i + c] - (1 - a) * src[b + c]) / a;
+  }
+  return alpha;
+}
