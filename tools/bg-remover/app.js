@@ -2,6 +2,7 @@ import { attachImageInput } from '../../shared/image-input.js';
 import { colorKeyMask, autoSeed } from './color-key.js';
 import { fillHoles, removeIsolatedBg, defringe, stampBrush, erodeAlpha } from './mask-ops.js';
 import { t, setLang, detectLang } from './i18n.js';
+import { startServerLink, setUnsaved } from './server-link.js';
 
 // ---------- Settings ----------
 const MAX_PIXELS = 16_000_000; // Safari canvas limit (~16.7 Mpx)
@@ -83,6 +84,7 @@ function loadImage(bitmap, name) {
   el.drop.hidden = true;
   el.viewer.hidden = false;
   el.reset.disabled = false;
+  setUnsaved(true);
   setDivider(50);
   if (scale < 1) toast(t('toast.downscaled', { w, h }));
   render();
@@ -135,6 +137,7 @@ let regionCache = null;
 /** Applies touch-ups (holes, enclosed background, fringe, edge trim, brush) to the base alpha and draws the result. */
 function applyPost() {
   if (!state.base || state.base.mode !== state.mode) return;
+  setUnsaved(true); // a new result, not saved yet
   const { width, height, pixels } = state.image;
   const src = pixels.data;
   const key = [el.fillHoles.checked, el.removeIsolated.checked, el.defringe.value, el.tolerance.value, el.softness.value,
@@ -597,6 +600,7 @@ async function download() {
   a.href = URL.createObjectURL(blob);
   a.download = outputName();
   a.click();
+  setUnsaved(false);
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
@@ -609,6 +613,7 @@ async function copy() {
   try {
     // Passing the promise directly keeps the user gesture (required by Safari)
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': exportBlob() })]);
+    setUnsaved(false);
     toast(t('toast.copied'));
   } catch (err) {
     toast(t('toast.copyRefused', { message: err.message }), true);
@@ -634,6 +639,7 @@ el.reset.addEventListener('click', () => {
   el.viewer.hidden = true;
   el.drop.hidden = false;
   el.reset.disabled = true;
+  setUnsaved(false);
   hideBusy();
   setReady(false);
 });
@@ -677,3 +683,4 @@ document.addEventListener('langchange', () => {
 setLang(detectLang(), { persist: false });
 setMode(state.mode);
 setReady(false);
+startServerLink();

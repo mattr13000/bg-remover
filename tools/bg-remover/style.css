@@ -9,6 +9,7 @@
   --accent: #6c8cff;
   --accent-text: #fff;
   --danger: #ff6b6b;
+  --warn: #f0c060;
   --radius: 12px;
   --checker-a: #2a2d35;
   --checker-b: #22252c;
@@ -78,6 +79,21 @@ kbd {
 .lang button:hover { opacity: .85; }
 .lang button[aria-pressed="true"] { opacity: 1; border-color: var(--border); background: var(--panel-2); }
 .lang svg { width: 22px; height: 14px; border-radius: 2px; display: block; }
+
+/* ---------- Server banners (server-link.js) ---------- */
+.server-banners:empty { display: none; }
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid #5a4a24;
+  background: #221d10;
+  color: var(--warn);
+}
+.banner span { flex: 1; }
+.banner .btn { color: var(--text); text-decoration: none; }
+.btn.small { padding: 4px 10px; font-size: 12px; }
 
 /* ---------- Layout ---------- */
 .layout {

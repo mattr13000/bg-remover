@@ -88,6 +88,11 @@ const STRINGS = {
     'input.not-image-url': "The dropped link doesn't point to an image.",
     'input.heic': "This browser can't read HEIC. Convert it to JPEG/PNG first (or use Safari).",
     'input.decode': "Couldn't read this image (unsupported format or corrupted file).",
+
+    'server.version': 'Version {version}',
+    'server.down': 'The local server has stopped: start it again (start.bat / start.sh) before loading a new image.',
+    'server.update': 'A new version of bg-remover is available.',
+    'server.updateLink': 'See it',
   },
 
   fr: {
@@ -175,6 +180,11 @@ const STRINGS = {
     'input.not-image-url': "Le lien déposé ne pointe pas vers une image.",
     'input.heic': "Ce navigateur ne sait pas lire le HEIC. Convertis-la en JPEG/PNG d'abord (ou ouvre le tool dans Safari).",
     'input.decode': "Impossible de lire cette image (format non supporté ou fichier corrompu).",
+
+    'server.version': 'Version {version}',
+    'server.down': 'Le serveur local est arrêté : relance-le (start.bat / start.sh) avant de charger une nouvelle image.',
+    'server.update': 'Une nouvelle version de bg-remover est disponible.',
+    'server.updateLink': 'Voir',
   },
 };
 
